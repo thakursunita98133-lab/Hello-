@@ -1,0 +1,265 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerifiedUser() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(data) {
+      return isVerifiedUser() && data.ownerId == request.auth.uid;
+    }
+
+    function isNonNegativeNumber(val) {
+      return (val is int || val is float) && val >= 0 && val <= 1000000000;
+    }
+
+    function isValidString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidChannel(data) {
+      return data.keys().hasAll([
+          'ownerId', 'platform', 'handle', 'niche', 'followers', 'avgViews',
+          'postsPerWeek', 'engagementRate', 'avgWatchRetention', 'replySpeedHours',
+          'mainIssue', 'connected', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'platform', 'handle', 'niche', 'followers', 'avgViews',
+          'postsPerWeek', 'engagementRate', 'avgWatchRetention', 'replySpeedHours',
+          'mainIssue', 'connected', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.platform in ['instagram', 'facebook', 'youtube']
+        && isValidNonEmptyString(data.handle, 80)
+        && isValidString(data.niche, 120)
+        && isNonNegativeNumber(data.followers)
+        && isNonNegativeNumber(data.avgViews)
+        && isNonNegativeNumber(data.postsPerWeek)
+        && isNonNegativeNumber(data.engagementRate)
+        && data.engagementRate <= 100
+        && isNonNegativeNumber(data.avgWatchRetention)
+        && data.avgWatchRetention <= 100
+        && isNonNegativeNumber(data.replySpeedHours)
+        && isValidString(data.mainIssue, 400)
+        && data.connected is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'topic', 'format', 'platforms', 'status',
+          'scheduledAt', 'peakSlotReason', 'thumbnailUrl', 'instagramCaption',
+          'facebookCaption', 'youtubeTitle', 'youtubeDescription', 'hashtags',
+          'reach', 'views', 'likes', 'comments', 'shares', 'saves',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'topic', 'format', 'platforms', 'status',
+          'scheduledAt', 'peakSlotReason', 'thumbnailUrl', 'instagramCaption',
+          'facebookCaption', 'youtubeTitle', 'youtubeDescription', 'hashtags',
+          'reach', 'views', 'likes', 'comments', 'shares', 'saves',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidNonEmptyString(data.title, 160)
+        && isValidString(data.topic, 800)
+        && data.format in ['Reel', 'Short', 'Long Video', 'Carousel', 'Post', 'Live']
+        && data.platforms is list && data.platforms.size() >= 1 && data.platforms.size() <= 3
+        && data.platforms.hasOnly(['instagram', 'facebook', 'youtube'])
+        && data.status in ['draft', 'scheduled', 'published']
+        && isValidString(data.scheduledAt, 40)
+        && isValidString(data.peakSlotReason, 240)
+        && isValidString(data.thumbnailUrl, 400)
+        && isValidString(data.instagramCaption, 2400)
+        && isValidString(data.facebookCaption, 2400)
+        && isValidString(data.youtubeTitle, 120)
+        && isValidString(data.youtubeDescription, 3000)
+        && isValidStringList(data.hashtags, 15)
+        && isNonNegativeNumber(data.reach)
+        && isNonNegativeNumber(data.views)
+        && isNonNegativeNumber(data.likes)
+        && isNonNegativeNumber(data.comments)
+        && isNonNegativeNumber(data.shares)
+        && isNonNegativeNumber(data.saves)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAutoReplyRule(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'platform', 'keywords', 'replyTemplate',
+          'mode', 'active', 'triggerCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'platform', 'keywords', 'replyTemplate',
+          'mode', 'active', 'triggerCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidNonEmptyString(data.name, 120)
+        && data.platform in ['all', 'instagram', 'facebook', 'youtube']
+        && isValidStringList(data.keywords, 10)
+        && isValidNonEmptyString(data.replyTemplate, 1000)
+        && data.mode in ['Instant Reply', 'DM Prompt', 'Pin & Reply', 'Hold for Review']
+        && data.active is bool
+        && isNonNegativeNumber(data.triggerCount)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAudit(data) {
+      return data.keys().hasAll([
+          'ownerId', 'primaryGoal', 'language', 'overallHealthLabel',
+          'executiveSummary', 'weeklyScheduleAdvice', 'problems',
+          'contentAngles', 'completedSteps', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'primaryGoal', 'language', 'overallHealthLabel',
+          'executiveSummary', 'weeklyScheduleAdvice', 'problems',
+          'contentAngles', 'completedSteps', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidString(data.primaryGoal, 200)
+        && isValidString(data.language, 40)
+        && data.overallHealthLabel in ['Needs Immediate Fix', 'Solid Foundation', 'Ready to Scale']
+        && isValidString(data.executiveSummary, 1500)
+        && isValidString(data.weeklyScheduleAdvice, 1000)
+        && data.problems is list && data.problems.size() <= 8 && (data.problems.size() == 0 || data.problems[0] is map)
+        && isValidStringList(data.contentAngles, 6)
+        && isValidStringList(data.completedSteps, 30)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /channels/{channelId} {
+      allow get: if isValidId(channelId) && isOwner(existing());
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(channelId)
+        && isValidChannel(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(channelId)
+        && isValidChannel(incoming())
+        && isOwner(existing())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'handle', 'niche', 'followers', 'avgViews', 'postsPerWeek',
+          'engagementRate', 'avgWatchRetention', 'replySpeedHours',
+          'mainIssue', 'connected', 'updatedAt'
+        ]);
+      allow delete: if isValidId(channelId) && isOwner(existing());
+    }
+
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && isOwner(existing());
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(postId)
+        && isValidPost(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(postId)
+        && isValidPost(incoming())
+        && isOwner(existing())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'topic', 'format', 'platforms', 'status',
+            'scheduledAt', 'peakSlotReason', 'thumbnailUrl',
+            'instagramCaption', 'facebookCaption', 'youtubeTitle',
+            'youtubeDescription', 'hashtags', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'reach', 'views', 'likes', 'comments', 'shares', 'saves', 'status', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'scheduledAt', 'peakSlotReason', 'status', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(postId) && isOwner(existing());
+    }
+
+    match /autoReplyRules/{ruleId} {
+      allow get: if isValidId(ruleId) && isOwner(existing());
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(ruleId)
+        && isValidAutoReplyRule(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(ruleId)
+        && isValidAutoReplyRule(incoming())
+        && isOwner(existing())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'platform', 'keywords', 'replyTemplate', 'mode', 'active', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'active', 'triggerCount', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(ruleId) && isOwner(existing());
+    }
+
+    match /audits/{auditId} {
+      allow get: if isValidId(auditId) && isOwner(existing());
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(auditId)
+        && isValidAudit(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(auditId)
+        && isValidAudit(incoming())
+        && isOwner(existing())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'completedSteps', 'updatedAt'
+        ]);
+      allow delete: if isValidId(auditId) && isOwner(existing());
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "ReachPulse Studio",
+  "description": "Cross-platform social media growth studio for Instagram, Facebook, and YouTube with AI captions, peak-time auto-scheduling, analytics, comment auto-replies, channel audits, content calendar, and weekly reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "ChannelProfile": {
+      "title": "ChannelProfile",
+      "description": "Creator social channel profile and baseline performance metrics for Instagram, Facebook, or YouTube.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "platform": { "type": "string", "enum": ["instagram", "facebook", "youtube"] },
+        "handle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "niche": { "type": "string", "maxLength": 120 },
+        "followers": { "type": "number" },
+        "avgViews": { "type": "number" },
+        "postsPerWeek": { "type": "number" },
+        "engagementRate": { "type": "number" },
+        "avgWatchRetention": { "type": "number" },
+        "replySpeedHours": { "type": "number" },
+        "mainIssue": { "type": "string", "maxLength": 400 },
+        "connected": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "platform",
+        "handle",
+        "niche",
+        "followers",
+        "avgViews",
+        "postsPerWeek",
+        "engagementRate",
+        "avgWatchRetention",
+        "replySpeedHours",
+        "mainIssue",
+        "connected",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ScheduledPost": {
+      "title": "ScheduledPost",
+      "description": "Cross-platform post or video item scheduled on peak audience slots with platform captions and metrics.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "topic": { "type": "string", "maxLength": 800 },
+        "format": { "type": "string", "enum": ["Reel", "Short", "Long Video", "Carousel", "Post", "Live"] },
+        "platforms": { "type": "array" },
+        "status": { "type": "string", "enum": ["draft", "scheduled", "published"] },
+        "scheduledAt": { "type": "string", "maxLength": 40 },
+        "peakSlotReason": { "type": "string", "maxLength": 240 },
+        "thumbnailUrl": { "type": "string", "maxLength": 400 },
+        "instagramCaption": { "type": "string", "maxLength": 2400 },
+        "facebookCaption": { "type": "string", "maxLength": 2400 },
+        "youtubeTitle": { "type": "string", "maxLength": 120 },
+        "youtubeDescription": { "type": "string", "maxLength": 3000 },
+        "hashtags": { "type": "array" },
+        "reach": { "type": "number" },
+        "views": { "type": "number" },
+        "likes": { "type": "number" },
+        "comments": { "type": "number" },
+        "shares": { "type": "number" },
+        "saves": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "topic",
+        "format",
+        "platforms",
+        "status",
+        "scheduledAt",
+        "peakSlotReason",
+        "thumbnailUrl",
+        "instagramCaption",
+        "facebookCaption",
+        "youtubeTitle",
+        "youtubeDescription",
+        "hashtags",
+        "reach",
+        "views",
+        "likes",
+        "comments",
+        "shares",
+        "saves",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AutoReplyRule": {
+      "title": "AutoReplyRule",
+      "description": "Keyword-based automated comment response rule for Instagram, Facebook, and YouTube.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "platform": { "type": "string", "enum": ["all", "instagram", "facebook", "youtube"] },
+        "keywords": { "type": "array" },
+        "replyTemplate": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "mode": { "type": "string", "enum": ["Instant Reply", "DM Prompt", "Pin & Reply", "Hold for Review"] },
+        "active": { "type": "boolean" },
+        "triggerCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "platform",
+        "keywords",
+        "replyTemplate",
+        "mode",
+        "active",
+        "triggerCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChannelAudit": {
+      "title": "ChannelAudit",
+      "description": "AI-generated social media problem audit, fix recommendations, and completed step tracker.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "primaryGoal": { "type": "string", "maxLength": 200 },
+        "language": { "type": "string", "maxLength": 40 },
+        "overallHealthLabel": { "type": "string", "enum": ["Needs Immediate Fix", "Solid Foundation", "Ready to Scale"] },
+        "executiveSummary": { "type": "string", "maxLength": 1500 },
+        "weeklyScheduleAdvice": { "type": "string", "maxLength": 1000 },
+        "problems": { "type": "array" },
+        "contentAngles": { "type": "array" },
+        "completedSteps": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "primaryGoal",
+        "language",
+        "overallHealthLabel",
+        "executiveSummary",
+        "weeklyScheduleAdvice",
+        "problems",
+        "contentAngles",
+        "completedSteps",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/channels/{channelId}": {
+      "schema": { "$ref": "#/entities/ChannelProfile" },
+      "description": "Owner-scoped social media channel profiles for Instagram, Facebook, and YouTube."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/ScheduledPost" },
+      "description": "Owner-scoped cross-platform drafts, peak-time scheduled posts, and published analytics."
+    },
+    "/autoReplyRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/AutoReplyRule" },
+      "description": "Owner-scoped automated comment reply rules."
+    },
+    "/audits/{auditId}": {
+      "schema": { "$ref": "#/entities/ChannelAudit" },
+      "description": "Owner-scoped AI channel health audits and action checklists."
+    }
+  }
+}
