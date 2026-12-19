@@ -2,6 +2,8 @@ name: Build Android APK & Publish Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -22,16 +24,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 24 (required by Capacitor 9)
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
@@ -47,30 +52,49 @@ jobs:
             npx cap add android
           fi
 
+      - name: Generate ReachPulse app icon & splash screen
+        run: |
+          if [ -f "assets/icon-only.png" ]; then
+            npx capacitor-assets generate --android --iconBackgroundColor '#0F172A' --splashBackgroundColor '#0F172A'
+          fi
+
       - name: Sync Capacitor Android project
         run: npx cap sync android
 
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
-      - name: Build Android Debug APK
+      - name: Build Android APK
         working-directory: android
         run: ./gradlew assembleDebug
 
-      - name: Rename APK asset
-        run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk ReachPulse-Studio.apk
+      - name: Prepare ReachPulse.apk asset
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk ReachPulse.apk
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ReachPulse-Studio-APK
-          path: ReachPulse-Studio.apk
+          name: ReachPulse-APK
+          path: ReachPulse.apk
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ -n "${{ github.event.inputs.release_tag }}" ]; then
+            echo "name=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=v1.0.0" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish APK to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.release_tag || github.ref_name }}
-          name: ReachPulse Studio ${{ github.event.inputs.release_tag || github.ref_name }}
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: ReachPulse ${{ steps.tag.outputs.name }}
+          body: |
+            Automated Android APK build for **ReachPulse** (`ReachPulse.apk`).
+            Install on Android by enabling "Install unknown apps" for your browser or file manager.
           generate_release_notes: true
-          files: ReachPulse-Studio.apk
+          files: ReachPulse.apk
