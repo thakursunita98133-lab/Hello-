@@ -42,6 +42,7 @@ import {
   auth,
   db,
   handleFirestoreError,
+  isFirebaseConfigured,
   signInWithGoogle,
   signOutUser,
 } from './lib/firebase';
@@ -126,6 +127,10 @@ export default function App() {
   } | null>(null);
 
   useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setAuthReady(true);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
