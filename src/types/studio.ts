@@ -117,3 +117,60 @@ export interface AiWeeklyReportResponse {
   watchouts: string[];
   nextWeekPlan: string[];
 }
+
+export interface AccountScanContext {
+  profileUrl: string;
+  bio: string;
+  recentContentNotes: string;
+}
+
+export interface DeepScanSource {
+  url: string;
+  title?: string;
+}
+
+export interface DeepScanMetricAssessment {
+  metric: string;
+  value: string;
+  status: 'Weak' | 'Average' | 'Strong';
+  insight: string;
+}
+
+export interface DeepScanProblem {
+  severity: 'High Impact' | 'Medium' | 'Quick Win';
+  category: string;
+  title: string;
+  whyItHurts: string;
+  exactFixSteps: string[];
+  expectedImpact: string;
+}
+
+export interface DeepScanWeekPlan {
+  week: string;
+  focus: string;
+  actions: string[];
+}
+
+export interface DeepScanContentIdea {
+  title: string;
+  format: string;
+  hook: string;
+  whyItWorks: string;
+}
+
+export interface DeepScanResult {
+  channelId: string;
+  handle: string;
+  platform: Platform;
+  scannedAtLabel: string;
+  language: string;
+  usedWebSearch: boolean;
+  overallHealthLabel: HealthLabel;
+  accountSummary: string;
+  keyMetricsAssessment: DeepScanMetricAssessment[];
+  problems: DeepScanProblem[];
+  first30DaysPlan: DeepScanWeekPlan[];
+  contentIdeas: DeepScanContentIdea[];
+  sources: DeepScanSource[];
+}
+

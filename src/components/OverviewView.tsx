@@ -32,6 +32,7 @@ interface OverviewViewProps {
   rules: AutoReplyRule[];
   latestAudit: ChannelAudit | null;
   onNavigate: (tab: WorkspaceTab) => void;
+  onOpenAddAccount: () => void;
   onScheduleAtSlot: (scheduledAt: string, reason: string, platforms: Platform[]) => void;
   onSelectPost: (post: ScheduledPost) => void;
 }
@@ -42,6 +43,7 @@ export function OverviewView({
   rules,
   latestAudit,
   onNavigate,
+  onOpenAddAccount,
   onScheduleAtSlot,
   onSelectPost,
 }: OverviewViewProps) {
@@ -386,13 +388,22 @@ export function OverviewView({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('audit')}
-            className="w-full py-2.5 px-4 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
-          >
-            Analyze Channels &amp; Get Fix Plan
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => onNavigate('audit')}
+              className="w-full py-2.5 px-4 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+            >
+              Manage Accounts &amp; Deep Scan
+            </button>
+            <button
+              type="button"
+              onClick={onOpenAddAccount}
+              className="w-full py-2 px-4 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+            >
+              + Add Social Media Account
+            </button>
+          </div>
         </div>
       </div>
     </div>

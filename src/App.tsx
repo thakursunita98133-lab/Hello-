@@ -68,7 +68,7 @@ const NAV_ITEMS: { id: WorkspaceTab; label: string; icon: React.ComponentType<{ 
   { id: 'calendar', label: 'Content Calendar', icon: CalendarDays },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'autoreply', label: 'Auto-Reply Rules', icon: MessageSquareText },
-  { id: 'audit', label: 'Channel Audit', icon: Stethoscope },
+  { id: 'audit', label: 'Accounts & Scan', icon: Stethoscope },
   { id: 'reports', label: 'Weekly Reports', icon: FileBarChart2 },
   { id: 'plans', label: 'Plans & Brand', icon: CreditCard },
 ];
@@ -79,7 +79,7 @@ const TAB_TITLES: Record<WorkspaceTab, string> = {
   calendar: 'Content Calendar',
   analytics: 'Analytics & Heatmap',
   autoreply: 'Auto-Reply Rules',
-  audit: 'Channel Audit & Fixes',
+  audit: 'Social Accounts & Deep Scan',
   reports: 'Weekly Reports',
   plans: 'Plans & Brand Kit',
 };
@@ -125,6 +125,7 @@ export default function App() {
     reason: string;
     platforms?: Platform[];
   } | null>(null);
+  const [openAddAccountOnAudit, setOpenAddAccountOnAudit] = useState(false);
 
   useEffect(() => {
     if (!isFirebaseConfigured) {
@@ -142,7 +143,7 @@ export default function App() {
     setLoadingData(true);
     try {
       const [chSnap, postSnap, ruleSnap, auditSnap] = await Promise.all([
-        getDocs(query(collection(db, 'channels'), where('ownerId', '==', uid), limit(10))),
+        getDocs(query(collection(db, 'channels'), where('ownerId', '==', uid), limit(30))),
         getDocs(query(collection(db, 'posts'), where('ownerId', '==', uid), limit(50))),
         getDocs(query(collection(db, 'autoReplyRules'), where('ownerId', '==', uid), limit(50))),
         getDocs(query(collection(db, 'audits'), where('ownerId', '==', uid), limit(10))),
@@ -399,28 +400,93 @@ export default function App() {
     }
   };
 
+  const handleCreateChannel = async (
+    payload: Omit<ChannelProfile, 'id' | 'ownerId'>
+  ): Promise<ChannelProfile> => {
+    const uidTag = user ? user.uid.slice(0, 8) : 'local';
+    const newId = `ch-${payload.platform}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${uidTag}`;
+    const created: ChannelProfile = {
+      id: newId,
+      ownerId: user?.uid || 'demo',
+      platform: payload.platform,
+      handle: payload.handle.trim().slice(0, 80) || `@${payload.platform}`,
+      niche: payload.niche.trim().slice(0, 120),
+      followers: Math.max(0, Math.min(1000000000, Number(payload.followers) || 0)),
+      avgViews: Math.max(0, Math.min(1000000000, Number(payload.avgViews) || 0)),
+      postsPerWeek: Math.max(0, Math.min(1000, Number(payload.postsPerWeek) || 0)),
+      engagementRate: Math.min(100, Math.max(0, Number(payload.engagementRate) || 0)),
+      avgWatchRetention: Math.min(100, Math.max(0, Number(payload.avgWatchRetention) || 0)),
+      replySpeedHours: Math.max(0, Math.min(10000, Number(payload.replySpeedHours) || 0)),
+      mainIssue: payload.mainIssue.trim().slice(0, 400),
+      connected: Boolean(payload.connected),
+    };
+
+    setChannels((prev) => [created, ...prev]);
+
+    if (user) {
+      try {
+        await setDoc(doc(db, 'channels', newId), {
+          ownerId: user.uid,
+          platform: created.platform,
+          handle: created.handle,
+          niche: created.niche,
+          followers: created.followers,
+          avgViews: created.avgViews,
+          postsPerWeek: created.postsPerWeek,
+          engagementRate: created.engagementRate,
+          avgWatchRetention: created.avgWatchRetention,
+          replySpeedHours: created.replySpeedHours,
+          mainIssue: created.mainIssue,
+          connected: created.connected,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `channels/${newId}`);
+      }
+    }
+
+    return created;
+  };
+
   const handleSaveChannel = async (channel: ChannelProfile) => {
-    const uidTag = user ? user.uid.slice(0, 10) : '';
-    const docId =
-      user && !channel.id.includes(uidTag) ? `ch-${channel.platform}-${uidTag}` : channel.id;
-    const updatedChannel = { ...channel, id: docId, ownerId: user?.uid || 'demo' };
-    setChannels((prev) => prev.map((c) => (c.id === channel.id ? updatedChannel : c)));
+    const updatedChannel: ChannelProfile = {
+      ...channel,
+      ownerId: user?.uid || 'demo',
+      handle: channel.handle.trim().slice(0, 80) || `@${channel.platform}`,
+      niche: channel.niche.trim().slice(0, 120),
+      followers: Math.max(0, Math.min(1000000000, Number(channel.followers) || 0)),
+      avgViews: Math.max(0, Math.min(1000000000, Number(channel.avgViews) || 0)),
+      postsPerWeek: Math.max(0, Math.min(1000, Number(channel.postsPerWeek) || 0)),
+      engagementRate: Math.min(100, Math.max(0, Number(channel.engagementRate) || 0)),
+      avgWatchRetention: Math.min(100, Math.max(0, Number(channel.avgWatchRetention) || 0)),
+      replySpeedHours: Math.max(0, Math.min(10000, Number(channel.replySpeedHours) || 0)),
+      mainIssue: channel.mainIssue.trim().slice(0, 400),
+      connected: Boolean(channel.connected),
+    };
+
+    const docId = user && channel.ownerId === 'demo'
+      ? `ch-${channel.platform}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      : channel.id;
+    const savedChannel = { ...updatedChannel, id: docId };
+
+    setChannels((prev) => prev.map((c) => (c.id === channel.id ? savedChannel : c)));
 
     if (user) {
       try {
         const ref = doc(db, 'channels', docId);
         const snap = await getDoc(ref);
         const commonFields = {
-          handle: channel.handle.slice(0, 80) || `@${channel.platform}`,
-          niche: channel.niche.slice(0, 120),
-          followers: Math.max(0, Number(channel.followers) || 0),
-          avgViews: Math.max(0, Number(channel.avgViews) || 0),
-          postsPerWeek: Math.max(0, Number(channel.postsPerWeek) || 0),
-          engagementRate: Math.min(100, Math.max(0, Number(channel.engagementRate) || 0)),
-          avgWatchRetention: Math.min(100, Math.max(0, Number(channel.avgWatchRetention) || 0)),
-          replySpeedHours: Math.max(0, Number(channel.replySpeedHours) || 0),
-          mainIssue: channel.mainIssue.slice(0, 400),
-          connected: channel.connected,
+          handle: savedChannel.handle,
+          niche: savedChannel.niche,
+          followers: savedChannel.followers,
+          avgViews: savedChannel.avgViews,
+          postsPerWeek: savedChannel.postsPerWeek,
+          engagementRate: savedChannel.engagementRate,
+          avgWatchRetention: savedChannel.avgWatchRetention,
+          replySpeedHours: savedChannel.replySpeedHours,
+          mainIssue: savedChannel.mainIssue,
+          connected: savedChannel.connected,
           updatedAt: serverTimestamp(),
         };
 
@@ -429,13 +495,28 @@ export default function App() {
         } else {
           await setDoc(ref, {
             ownerId: user.uid,
-            platform: channel.platform,
+            platform: savedChannel.platform,
             ...commonFields,
             createdAt: serverTimestamp(),
           });
         }
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, `channels/${docId}`);
+      }
+    }
+  };
+
+  const handleDeleteChannel = async (channelId: string) => {
+    setChannels((prev) => prev.filter((c) => c.id !== channelId));
+    if (user) {
+      try {
+        const ref = doc(db, 'channels', channelId);
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          await deleteDoc(ref);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `channels/${channelId}`);
       }
     }
   };
@@ -717,6 +798,10 @@ export default function App() {
               rules={rules}
               latestAudit={audits[0] || null}
               onNavigate={setActiveTab}
+              onOpenAddAccount={() => {
+                setOpenAddAccountOnAudit(true);
+                setActiveTab('audit');
+              }}
               onScheduleAtSlot={(scheduledAt, reason, platforms) => {
                 setInitialComposeSlot({ scheduledAt, reason, platforms });
                 setActiveTab('compose');
@@ -764,7 +849,11 @@ export default function App() {
             <AuditView
               channels={channels}
               audits={audits}
+              openAddModalOnMount={openAddAccountOnAudit}
+              onConsumeOpenAddModal={() => setOpenAddAccountOnAudit(false)}
+              onCreateChannel={handleCreateChannel}
               onSaveChannel={handleSaveChannel}
+              onDeleteChannel={handleDeleteChannel}
               onSaveAudit={handleSaveAudit}
               onToggleAuditStep={handleToggleAuditStep}
             />

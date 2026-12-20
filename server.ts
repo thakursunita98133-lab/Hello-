@@ -356,6 +356,239 @@ Top Posts: ${JSON.stringify(topPosts)}`,
   }
 });
 
+function sanitizePublicProfileUrl(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim().slice(0, 300);
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    const host = parsed.hostname.toLowerCase();
+    if (host === "localhost" || host === "127.0.0.1" || host.endsWith(".local")) return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
+function extractUrlCitations(interaction: {
+  steps?: Array<{
+    type?: string;
+    content?: Array<{
+      type?: string;
+      annotations?: Array<{ type?: string; url?: string; title?: string }>;
+    }>;
+  }>;
+}): Array<{ url: string; title?: string }> {
+  const seen = new Set<string>();
+  const sources: Array<{ url: string; title?: string }> = [];
+  for (const step of interaction.steps ?? []) {
+    if (step.type === "model_output") {
+      for (const block of step.content ?? []) {
+        if (block.type === "text") {
+          for (const ann of block.annotations ?? []) {
+            if (ann.type === "url_citation" && ann.url && !seen.has(ann.url)) {
+              seen.add(ann.url);
+              sources.push({ url: ann.url, title: ann.title });
+            }
+          }
+        }
+      }
+    }
+  }
+  return sources.slice(0, 8);
+}
+
+app.post("/api/ai/deep-scan", async (req, res) => {
+  try {
+    const {
+      account = {},
+      language = "Hinglish",
+      useWebSearch = true,
+    } = req.body ?? {};
+
+    const platform = String(account?.platform || "instagram").toLowerCase();
+    if (!["instagram", "facebook", "youtube"].includes(platform)) {
+      res.status(400).json({ error: "Please choose Instagram, Facebook, or YouTube." });
+      return;
+    }
+
+    const handle = String(account?.handle || "").trim().slice(0, 80);
+    if (!handle) {
+      res.status(400).json({ error: "Please provide the account handle or channel name." });
+      return;
+    }
+
+    const profileUrl = sanitizePublicProfileUrl(account?.profileUrl);
+    const sanitizedAccount = {
+      platform,
+      handle,
+      profileUrl,
+      niche: String(account?.niche || "").trim().slice(0, 120),
+      bio: String(account?.bio || "").trim().slice(0, 500),
+      followers: Math.max(0, Number(account?.followers) || 0),
+      avgViews: Math.max(0, Number(account?.avgViews) || 0),
+      postsPerWeek: Math.max(0, Number(account?.postsPerWeek) || 0),
+      engagementRate: Math.min(100, Math.max(0, Number(account?.engagementRate) || 0)),
+      avgWatchRetention: Math.min(100, Math.max(0, Number(account?.avgWatchRetention) || 0)),
+      replySpeedHours: Math.max(0, Number(account?.replySpeedHours) || 0),
+      mainIssue: String(account?.mainIssue || "").trim().slice(0, 400),
+      recentContentNotes: String(account?.recentContentNotes || "").trim().slice(0, 600),
+    };
+
+    const ai = getGeminiClient();
+
+    let publicResearchSummary = "";
+    let sources: Array<{ url: string; title?: string }> = [];
+    let didUseWebSearch = false;
+
+    if (useWebSearch) {
+      try {
+        const searchPrompt = profileUrl
+          ? `Look up public information available online for this ${platform} account: ${handle} (${profileUrl}) in the niche "${sanitizedAccount.niche || "creator"}". Also note current ${platform} organic reach best practices relevant to this niche. Briefly summarize only verified public findings.`
+          : `Search public web info for the ${platform} creator/page "${handle}" in niche "${sanitizedAccount.niche || "creator"}", and summarize current ${platform} organic reach benchmarks and algorithm priorities relevant to their niche.`;
+
+        const searchInteraction = await ai.interactions.create({
+          model: "gemini-helium",
+          store: false,
+          input: searchPrompt,
+          tools: [{ type: "google_search" }],
+        });
+
+        publicResearchSummary = (searchInteraction.output_text || "").trim().slice(0, 1800);
+        sources = extractUrlCitations(
+          searchInteraction as unknown as Parameters<typeof extractUrlCitations>[0]
+        );
+        didUseWebSearch = true;
+      } catch (searchError) {
+        console.warn("Deep scan web lookup skipped:", searchError instanceof Error ? searchError.message : searchError);
+      }
+    }
+
+    const interaction = await ai.interactions.create({
+      model: "gemini-helium",
+      store: false,
+      system_instruction:
+        "You are a senior social media growth diagnostician. Perform a deep, honest, actionable audit of a single creator/business account on Instagram, Facebook, or YouTube. Clearly explain what is going wrong based on the real metrics and details supplied, WHY each problem hurts algorithmic reach or conversions, and give EXACT step-by-step instructions to fix it. Never fabricate private account stats you were not given, and never use fluff or generic filler. Write naturally in the requested language (Hinglish means conversational Hindi written in English letters mixed with clear English).",
+      input: `Perform a Deep Scan diagnosis for this social media account:
+Preferred Language: ${String(language).slice(0, 40)}
+
+Account Profile & Supplied Metrics:
+${JSON.stringify(sanitizedAccount, null, 2)}
+
+${
+  publicResearchSummary
+    ? `Public Web Context & Current Platform Benchmarks (from search):\n${publicResearchSummary}\n`
+    : ""
+}
+
+Deliver:
+1. overallHealthLabel: one of "Needs Immediate Fix", "Solid Foundation", or "Ready to Scale"
+2. accountSummary: 2-3 sentence candid summary of where this account stands and the #1 bottleneck blocking reach
+3. keyMetricsAssessment: 4 to 6 assessments covering followers-to-views ratio, posting frequency, engagement rate, watch retention, reply speed, and positioning/bio (each with metric, value, status "Weak"|"Average"|"Strong", insight)
+4. problems: 4 to 6 prioritized problems with severity ("High Impact"|"Medium"|"Quick Win"), category (e.g. "Hook & Retention", "Posting Consistency", "Bio & Positioning", "Engagement Velocity", "SEO & Discovery"), title, whyItHurts, exactFixSteps (3-4 concrete, doable steps), expectedImpact
+5. first30DaysPlan: 4 weekly milestones ("Week 1", "Week 2", "Week 3", "Week 4"), each with focus and 2-3 specific actions
+6. contentIdeas: 3 tailored content ideas suited to this exact niche and platform with title, format, hook (opening line), and whyItWorks`,
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: {
+          type: "object",
+          properties: {
+            overallHealthLabel: {
+              type: "string",
+              enum: ["Needs Immediate Fix", "Solid Foundation", "Ready to Scale"],
+            },
+            accountSummary: { type: "string" },
+            keyMetricsAssessment: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  metric: { type: "string" },
+                  value: { type: "string" },
+                  status: { type: "string", enum: ["Weak", "Average", "Strong"] },
+                  insight: { type: "string" },
+                },
+                required: ["metric", "value", "status", "insight"],
+              },
+            },
+            problems: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  severity: { type: "string", enum: ["High Impact", "Medium", "Quick Win"] },
+                  category: { type: "string" },
+                  title: { type: "string" },
+                  whyItHurts: { type: "string" },
+                  exactFixSteps: { type: "array", items: { type: "string" } },
+                  expectedImpact: { type: "string" },
+                },
+                required: [
+                  "severity",
+                  "category",
+                  "title",
+                  "whyItHurts",
+                  "exactFixSteps",
+                  "expectedImpact",
+                ],
+              },
+            },
+            first30DaysPlan: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  week: { type: "string" },
+                  focus: { type: "string" },
+                  actions: { type: "array", items: { type: "string" } },
+                },
+                required: ["week", "focus", "actions"],
+              },
+            },
+            contentIdeas: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  title: { type: "string" },
+                  format: { type: "string" },
+                  hook: { type: "string" },
+                  whyItWorks: { type: "string" },
+                },
+                required: ["title", "format", "hook", "whyItWorks"],
+              },
+            },
+          },
+          required: [
+            "overallHealthLabel",
+            "accountSummary",
+            "keyMetricsAssessment",
+            "problems",
+            "first30DaysPlan",
+            "contentIdeas",
+          ],
+        },
+      },
+    });
+
+    const data = parseJsonSafe<Record<string, unknown>>(
+      interaction.output_text,
+      "Gemini returned an empty deep scan response."
+    );
+
+    res.json({
+      ...data,
+      usedWebSearch: didUseWebSearch,
+      sources,
+    });
+  } catch (error) {
+    const formatted = formatGeminiError(error);
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
 async function startServer() {
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
