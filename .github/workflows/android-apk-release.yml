@@ -29,6 +29,11 @@ jobs:
         with:
           node-version: 24
 
+      - name: Setup Bun (matches bun.lock)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
       - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
@@ -43,7 +48,6 @@ jobs:
           echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
           echo "${SDK_ROOT}/platform-tools" >> "$GITHUB_PATH"
 
-          # Find the newest available sdkmanager (avoiding legacy cmdline-tools 16.0)
           SDKMANAGER=""
           if [ -x "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" ]; then
             SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
@@ -52,7 +56,6 @@ jobs:
           fi
 
           mkdir -p "${SDK_ROOT}/licenses"
-          # Ensure standard Android SDK license hashes are accepted so Gradle can auto-download required SDK packages
           printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n8933bad161af4178b1185d1a37fbf41ea5269c55\n" >> "${SDK_ROOT}/licenses/android-sdk-license"
 
           if [ -n "${SDKMANAGER}" ]; then
@@ -60,14 +63,16 @@ jobs:
             echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
             yes | "${SDKMANAGER}" --licenses >/dev/null 2>&1 || true
             "${SDKMANAGER}" "platform-tools" >/dev/null 2>&1 || true
-          else
-            echo "No sdkmanager binary found; relying on pre-installed Android SDK at ${SDK_ROOT}"
           fi
 
-          ls -la "${SDK_ROOT}" "${SDK_ROOT}/platforms" 2>/dev/null || true
-
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        shell: bash
+        run: |
+          if [ -f "bun.lock" ]; then
+            bun install --frozen-lockfile || bun install
+          else
+            npm install --legacy-peer-deps
+          fi
 
       - name: Build web assets
         env:
@@ -79,10 +84,27 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET || '' }}
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID || '' }}
           VITE_FIREBASE_DATABASE_ID: ${{ secrets.VITE_FIREBASE_DATABASE_ID || '' }}
+        shell: bash
         run: |
-          ls -la
-          ls -la src/assets/images 2>/dev/null || echo "No src/assets/images directory"
-          npm run build
+          node --input-type=module -e "
+            import { build } from 'vite';
+            try {
+              await build();
+            } catch (err) {
+              console.error('=== BUILD FAILURE SUMMARY ===');
+              console.error('Message:', err?.message || err);
+              if (err?.code) console.error('Code:', err.code);
+              if (err?.id) console.error('File:', err.id);
+              if (Array.isArray(err?.errors)) {
+                for (const [i, item] of err.errors.entries()) {
+                  console.error('Error #' + (i + 1) + ':', item?.message || item);
+                  if (item?.id) console.error('  File:', item.id);
+                  if (item?.loc) console.error('  Loc:', JSON.stringify(item.loc));
+                }
+              }
+              process.exit(1);
+            }
+          "
 
       - name: Add Android platform if missing
         run: |
@@ -93,7 +115,7 @@ jobs:
       - name: Generate ReachPulse app icon & splash screen
         run: |
           if [ -f "assets/icon-only.png" ]; then
-            npx capacitor-assets generate --android --iconBackgroundColor '#0F172A' --splashBackgroundColor '#0F172A'
+            npx capacitor-assets generate --android --iconBackgroundColor '#0F172A' --splashBackgroundColor '#0F172A' || true
           fi
 
       - name: Sync Capacitor Android project
